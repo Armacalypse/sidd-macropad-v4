@@ -1,0 +1,146 @@
+/*
+ * Sidd Macropad: ZMK keymap v2, 4 layers (UNTESTED, check the TODOs)
+ * Board: nice!nano v2
+ * Layers (ZMK counts from 0, the LED blinks the layer number as you count it, 1 to 4):
+ *   0 = layer 1  Document / comic reading
+ *   1 = layer 2  Media controls
+ *   2 = layer 3  Excel navigation
+ *   3 = layer 4  Fusion 360 / CAD
+ * The mode switch cycles 1 > 2 > 3 > 4 > 1. See src/layer_blink.c for the LED.
+ *
+ * Key positions follow the Shield Wizard layout, and the wiring it generated:
+ *   position 0 (left)         = mode switch    -> pin D3
+ *   position 1, 2, 3 (row)    = button 1, 2, 3 -> pins D6, D5, D4
+ *   position 4 (lower centre) = dial press     -> pin D2
+ *   dial A / B                                 -> pins D7 / D8
+ *
+ * Windows shortcuts shown. On macOS swap LC(...) for LG(...).
+ */
+
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/keys.h>
+#define ZMK_POINTING_DEFAULT_SCRL_VAL 30
+#include <dt-bindings/zmk/pointing.h>
+
+/ {
+    behaviors {
+        // Dial -> mouse scroll. Two params: clockwise, anti-clockwise.
+        // TODO: &msc scrolls while "held". If one click scrolls too little or too much,
+        // change tap-ms here, or put "#define ZMK_POINTING_DEFAULT_SCRL_VAL <n>"
+        // above the pointing.h include (the default is 10).
+        rot_scroll: rot_scroll {
+            compatible = "zmk,behavior-sensor-rotate-var";
+            #sensor-binding-cells = <2>;
+            bindings = <&msc>, <&msc>;
+            tap-ms = <60>;
+        };
+
+        // Tap or long-press on one key. Params: HOLD key, TAP key.
+        // Tap: released within 400 ms. Hold: kept down longer than 400 ms.
+        // Note that a tap only fires when you let go of the key.
+        dial_ht: dial_hold_tap {
+            compatible = "zmk,behavior-hold-tap";
+            #binding-cells = <2>;
+            flavor = "tap-preferred";
+            tapping-term-ms = <400>;
+            bindings = <&kp>, <&kp>;
+        };
+
+        // EXPERIMENTAL orbit: each dial click does a tiny "Shift + middle-mouse
+        // drag" (hold Shift, hold middle button, nudge the mouse sideways, let go).
+        // TODO: tune the MOVE_X number (size of each orbit step) and wait-ms/tap-ms.
+        // CAVEAT: the pointer really moves, so turning one way for a long time
+        // makes the cursor drift across the screen. Turning back undoes the drift.
+        orbit_left: orbit_left {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <5>;
+            tap-ms = <60>;
+            bindings =
+                <&macro_press &kp LSHIFT &mkp MCLK>,
+                <&macro_tap &mmv MOVE_X(-300)>,
+                <&macro_release &mkp MCLK &kp LSHIFT>;
+        };
+
+        orbit_right: orbit_right {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <5>;
+            tap-ms = <60>;
+            bindings =
+                <&macro_press &kp LSHIFT &mkp MCLK>,
+                <&macro_tap &mmv MOVE_X(300)>,
+                <&macro_release &mkp MCLK &kp LSHIFT>;
+        };
+
+        // First binding = clockwise, second = anti-clockwise.
+        rot_orbit: rot_orbit {
+            compatible = "zmk,behavior-sensor-rotate";
+            #sensor-binding-cells = <0>;
+            bindings = <&orbit_left>, <&orbit_right>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        // ---------- Layer 1 (index 0): Document / comic reading ----------
+        reading {
+            display-name = "Reading";
+            bindings = <
+            //  mode switch  button 1   button 2   button 3   dial press
+            //               page up    page down  escape     print screen
+                &to 1        &kp PG_UP  &kp PG_DN  &kp ESC    &kp PSCRN
+            >;
+            // Dial: clockwise = scroll down, anti-clockwise = scroll up.
+            // Smooth (high resolution) scrolling is turned on in the .conf file.
+            sensor-bindings = <&rot_scroll SCRL_DOWN SCRL_UP>;
+        };
+
+        // ---------- Layer 2 (index 1): Media controls ----------
+        media {
+            display-name = "Media";
+            bindings = <
+            //  mode switch  button 1     button 2  button 3     dial press (tap / hold)
+            //               previous     play/pause skip        tap: mute microphone
+            //                                                   hold: mute all PC audio
+                &to 2        &kp C_PREV   &kp C_PP  &kp C_NEXT   &dial_ht C_MUTE LG(LS(A))
+            >;
+            // Dial: clockwise = volume up, anti-clockwise = volume down.
+            // TODO: LG(LS(A)) is Win+Shift+A, the PowerToys "Video Conference Mute"
+            // microphone toggle. Windows has no standard mic-mute key. If you prefer the
+            // built-in Win+Alt+K, use LG(LA(K)) instead.
+            sensor-bindings = <&inc_dec_kp C_VOL_UP C_VOL_DN>;
+        };
+
+        // ---------- Layer 3 (index 2): Excel navigation ----------
+        excel {
+            display-name = "Excel";
+            bindings = <
+            //  mode switch  button 1   button 2   button 3   dial press
+            //               copy       paste      enter      print screen
+                &to 3        &kp LC(C)  &kp LC(V)  &kp ENTER  &kp PSCRN
+            >;
+            // Dial: clockwise = scroll left, anti-clockwise = scroll right (as you listed
+            // them). Swap SCRL_LEFT and SCRL_RIGHT if it feels backwards.
+            sensor-bindings = <&rot_scroll SCRL_LEFT SCRL_RIGHT>;
+        };
+
+        // ---------- Layer 4 (index 3): Fusion 360 / CAD ----------
+        cad {
+            display-name = "Fusion";
+            bindings = <
+            //  mode switch  button 1   button 2   button 3   dial press
+            //               E          F          C          recenter
+                &to 0        &kp E      &kp F      &kp C      &kp F6
+            >;
+            // Dial: clockwise = orbit left, anti-clockwise = orbit right (experimental,
+            // see rot_orbit above). Swap the two if it feels backwards.
+            // Fallback if orbit misbehaves: use <&rot_scroll SCRL_UP SCRL_DOWN> (zoom).
+            // TODO: confirm F6 (Fit) is the "recenter" you want in Fusion.
+            // TODO: E, F and C only work if Fusion has those letters assigned to
+            // Extrude, Fillet and Combine. Check Fusion's keyboard shortcut settings.
+            sensor-bindings = <&rot_orbit>;
+        };
+    };
+};
